@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Árfigyelő</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Árfigyelő">
+<meta name="theme-color" content="#f6f1e9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1816" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app">
+  <!-- setup -->
+  <section id="setup" hidden>
+    <h1>Árfigyelő</h1>
+    <p class="lead">Első indítás: illeszd be a belépőkódot (GitHub token). Ezt csak egyszer kell, utána a telefon megjegyzi.</p>
+    <label class="field">
+      <span>Belépőkód</span>
+      <input id="tokenInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…">
+    </label>
+    <label class="field">
+      <span>Repó</span>
+      <input id="repoInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="felhasznalonev/pricewatch">
+    </label>
+    <button id="setupSave" class="btn primary wide">Belépés</button>
+    <p id="setupMsg" class="msg"></p>
+  </section>
+
+  <!-- main -->
+  <section id="main" hidden>
+    <header class="top">
+      <div>
+        <h1>Árfigyelő</h1>
+        <p id="lastRun" class="sub">…</p>
+      </div>
+      <button id="settingsBtn" class="icon-btn" aria-label="Beállítások">⚙︎</button>
+    </header>
+
+    <div class="actions">
+      <button id="runNow" class="btn">↻ Ellenőrzés most</button>
+      <button id="testPush" class="btn ghost">🔔 Próba értesítés</button>
+    </div>
+    <p id="runMsg" class="msg"></p>
+
+    <div id="list"></div>
+
+    <div id="stores" class="stores"></div>
+
+    <p class="foot">Az Amazon.ca-t a Keepa app figyeli. Az ellenőrzés óránként fut, a telefonod nélkül is.</p>
+  </section>
+
+  <button id="addBtn" class="fab" hidden>＋ Új figyelés</button>
+
+  <!-- add / edit sheet -->
+  <div id="sheet" class="sheet" hidden>
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <button id="sheetCancel" class="link">Mégse</button>
+        <strong id="sheetTitle">Új figyelés</strong>
+        <button id="sheetSave" class="link bold">Mentés</button>
+      </div>
+
+      <div class="seg" role="tablist">
+        <button data-mode="spec" class="on">Leírás alapján</button>
+        <button data-mode="link">Link alapján</button>
+      </div>
+
+      <div id="specFields">
+        <label class="field"><span>Termék</span>
+          <input id="f_product" type="text" placeholder="Apple Watch" autocapitalize="words"></label>
+        <div class="row">
+          <label class="field"><span>Verzió</span>
+            <input id="f_version" type="text" placeholder="Series 12" autocapitalize="words"></label>
+          <label class="field"><span>Méret</span>
+            <input id="f_size" type="text" placeholder="46 mm"></label>
+        </div>
+        <div class="row">
+          <label class="field"><span>Kapcsolat</span>
+            <select id="f_connectivity">
+              <option value="any">mindegy</option>
+              <option value="gps">csak GPS</option>
+              <option value="cellular">GPS + Cellular</option>
+            </select></label>
+          <label class="field"><span>Anyag</span>
+            <select id="f_material">
+              <option value="any">mindegy</option>
+              <option value="aluminum">alumínium</option>
+              <option value="titanium">titán</option>
+              <option value="stainless steel">rozsdamentes acél</option>
+            </select></label>
+        </div>
+        <label class="field"><span>Szín <em>(nem kötelező, angolul: black, gold…)</em></span>
+          <input id="f_color" type="text" placeholder="mindegy" autocapitalize="off"></label>
+        <label class="field"><span>Állapot</span>
+          <select id="f_condition">
+            <option value="new">csak új</option>
+            <option value="openbox">új vagy Open Box (kibontott)</option>
+            <option value="any">bármilyen (felújított, használt is)</option>
+          </select></label>
+        <fieldset class="field">
+          <span>Boltok</span>
+          <div class="checks">
+            <label><input type="checkbox" value="bestbuy" checked> Best Buy</label>
+            <label><input type="checkbox" value="walmart"> Walmart <em>(gyakran letiltja a figyelőt)</em></label>
+            <label><input type="checkbox" value="rfd" checked> RedFlagDeals <em>(akciófórum)</em></label>
+          </div>
+        </fieldset>
+      </div>
+
+      <div id="linkFields" hidden>
+        <label class="field"><span>Termék linkje <em>(Best Buy)</em></span>
+          <input id="f_url" type="url" placeholder="https://www.bestbuy.ca/…" autocapitalize="off"></label>
+        <button id="pasteBtn" class="btn ghost small">Beillesztés vágólapról</button>
+      </div>
+
+      <label class="field"><span>Célár (CAD) <em>– üresen hagyva minden leárazásnál szól</em></span>
+        <input id="f_maxPrice" type="number" inputmode="decimal" min="0" step="1" placeholder="pl. 450"></label>
+      <label class="field"><span>Név <em>(nem kötelező)</em></span>
+        <input id="f_name" type="text" placeholder="automatikus"></label>
+      <p id="sheetMsg" class="msg"></p>
+    </div>
+  </div>
+
+  <!-- settings sheet -->
+  <div id="settings" class="sheet" hidden>
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <span></span><strong>Beállítások</strong>
+        <button id="settingsClose" class="link bold">Kész</button>
+      </div>
+      <p class="sub">Repó: <code id="repoShow"></code></p>
+      <button id="logout" class="btn danger wide">Belépőkód törlése erről a telefonról</button>
+      <p class="sub">Ha lejár a belépőkód, készíts újat a GitHubon, és add meg újra.</p>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

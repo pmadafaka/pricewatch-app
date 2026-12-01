@@ -1,0 +1,464 @@
+/* Árfigyelő – reads/writes config.json in the private repo through the GitHub API.
+   Token and repo are kept only in this browser (localStorage). */
+"use strict";
+
+const DEFAULT_REPO = "pmadafaka/pricewatch";
+const WORKFLOW = "watch.yml";
+const STORE_NAMES = { bestbuy: "Best Buy", walmart: "Walmart", rfd: "RedFlagDeals", link: "Link" };
+const DEMO = new URLSearchParams(location.search).has("demo");
+
+const $ = (s) => document.querySelector(s);
+const ls = {
+  get token() { return localStorage.getItem("pw_token") || ""; },
+  set token(v) { v ? localStorage.setItem("pw_token", v) : localStorage.removeItem("pw_token"); },
+  get repo() { return localStorage.getItem("pw_repo") || (DEFAULT_REPO.startsWith("__") ? "" : DEFAULT_REPO); },
+  set repo(v) { localStorage.setItem("pw_repo", v); },
+};
+
+let config = { watches: [] };
+let state = {};
+let editingId = null;
+let mode = "spec";
+
+/* ---------------- GitHub API ---------------- */
+
+async function gh(path, opts = {}) {
+  if (DEMO) return demoApi(path, opts);
+  const res = await fetch(`https://api.github.com/repos/${ls.repo}${path}`, {
+    cache: "no-store",
+    ...opts,
+    headers: {
+      Authorization: `Bearer ${ls.token}`,
+      Accept: opts.accept || "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      ...(opts.body ? { "Content-Type": "application/json" } : {}),
+    },
+  });
+  if (!res.ok) {
+    const err = new Error(`GitHub ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  if (res.status === 204) return null;
+  return opts.accept === "application/vnd.github.raw+json" ? res.text() : res.json();
+}
+
+const b64decode = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, "")), (c) => c.charCodeAt(0)));
+const b64encode = (str) => {
+  const bytes = new TextEncoder().encode(str);
+  let bin = "";
+  bytes.forEach((b) => (bin += String.fromCharCode(b)));
+  return btoa(bin);
+};
+
+async function loadConfig() {
+  try {
+    const f = await gh("/contents/config.json");
+    return { data: JSON.parse(b64decode(f.content)), sha: f.sha };
+  } catch (e) {
+    if (e.status === 404) return { data: { watches: [] }, sha: null };
+    throw e;
+  }
+}
+
+async function loadState() {
+  try {
+    return JSON.parse(await gh("/contents/state.json", { accept: "application/vnd.github.raw+json" }));
+  } catch (e) {
+    if (e.status === 404) return {};
+    throw e;
+  }
+}
+
+/* Re-reads config, applies fn, writes back. Retries once if the file changed meanwhile. */
+async function mutate(fn, message) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { data, sha } = await loadConfig();
+    fn(data);
+    try {
+      await gh("/contents/config.json", {
+        method: "PUT",
+        body: JSON.stringify({ message, content: b64encode(JSON.stringify(data, null, 1) + "\n"), ...(sha ? { sha } : {}) }),
+      });
+      config = data;
+      return;
+    } catch (e) {
+      if (e.status !== 409 && e.status !== 422) throw e;
+    }
+  }
+  throw new Error("Nem sikerült menteni, próbáld újra.");
+}
+
+async function dispatch(test) {
+  await gh(`/actions/workflows/${WORKFLOW}/dispatches`, {
+    method: "POST",
+    body: JSON.stringify({ ref: "main", inputs: { test: test ? "true" : "false" } }),
+  });
+}
+
+async function latestRun() {
+  const r = await gh(`/actions/runs?per_page=1&event=workflow_dispatch`);
+  return r.workflow_runs && r.workflow_runs[0];
+}
+
+/* ---------------- helpers ---------------- */
+
+const money = (x) => (x == null ? "–" : "$" + Number(x).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+
+function ago(isoStr) {
+  if (!isoStr) return "még nem volt";
+  const s = (Date.now() - Date.parse(isoStr)) / 1000;
+  if (s < 90) return "most";
+  if (s < 3600) return `${Math.round(s / 60)} perce`;
+  if (s < 86400) return `${Math.round(s / 3600)} órája`;
+  return `${Math.round(s / 86400)} napja`;
+}
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function watchName(w) {
+  if (w.name) return w.name;
+  if (w.mode === "link") {
+    const best = state.watches?.[w.id]?.best;
+    return best ? best.title.slice(0, 60) : "Termék linkről";
+  }
+  return [w.product, w.version, w.size].filter(Boolean).join(" ");
+}
+
+function toast(text, ms = 2600) {
+  const t = $("#toast");
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.hidden = true), ms);
+}
+
+function show(id) {
+  $("#setup").hidden = id !== "setup";
+  $("#main").hidden = id !== "main";
+  $("#addBtn").hidden = id !== "main";
+}
+
+/* ---------------- render ---------------- */
+
+const CONN = { any: null, gps: "csak GPS", cellular: "GPS + Cellular" };
+const MAT = { any: null, aluminum: "alumínium", titanium: "titán", "stainless steel": "acél" };
+const COND = { new: "csak új", openbox: "új vagy Open Box", any: "bármilyen állapot" };
+
+function render() {
+  $("#lastRun").textContent = `Utolsó ellenőrzés: ${ago(state.last_run)}`;
+  const list = $("#list");
+  const ws = config.watches || [];
+  if (!ws.length) {
+    list.innerHTML = `<div class="empty">Még nincs figyelt termék.<br>Nyomd meg az <b>＋ Új figyelés</b> gombot.</div>`;
+  } else {
+    list.innerHTML = ws.map(cardHtml).join("");
+  }
+
+  const stores = state.stores || {};
+  $("#stores").innerHTML = Object.keys(stores).sort().map((k) => {
+    const h = stores[k];
+    const bad = !!h.failing_since;
+    return `<span class="chip" title="${esc(h.last_error || "")}">${bad ? "⚠️" : "✅"} ${esc(STORE_NAMES[k] || k)}${bad ? " – " + esc(h.last_error || "hiba") : ""}</span>`;
+  }).join("");
+}
+
+function cardHtml(w) {
+  const s = (state.watches || {})[w.id];
+  const chips = w.mode === "link"
+    ? [STORE_NAMES[storeOf(w.url)] || "link"]
+    : [w.size, CONN[w.connectivity], MAT[w.material], w.color, COND[w.condition || "new"],
+       (w.stores || []).map((x) => STORE_NAMES[x]).join(", ")].filter(Boolean);
+
+  const hasTarget = w.maxPrice !== null && w.maxPrice !== "" && w.maxPrice !== undefined;
+  const target = hasTarget ? `Célár<br><b>${money(w.maxPrice)}</b>` : `Célár<br><b>bármilyen leárazás</b>`;
+
+  let body;
+  if (w.paused) {
+    body = `<span class="badge wait">⏸ Szüneteltetve</span>`;
+  } else if (!s) {
+    body = `<span class="badge wait">⏳ A következő ellenőrzésnél nézi meg</span>`;
+  } else {
+    const best = s.best;
+    const deals = s.deals || [];
+    const priceHtml = best
+      ? `<div class="price">${money(best.price)}${best.regular && best.regular > best.price + 0.01 ? `<small>${money(best.regular)}</small>` : ""}</div>
+         <div class="best-from">legolcsóbb most: <a href="${esc(best.url)}" target="_blank" rel="noopener">${esc(STORE_NAMES[best.store])} ↗</a></div>`
+      : `<div class="price">–</div><div class="best-from">${s.matches ? "csak akciós hirdetés, ár nélkül" : "nincs egyező termék"}</div>`;
+    const badge = deals.length
+      ? `<span class="badge good">🎉 ${deals.length} akció most${deals.length >= 10 ? "+" : ""}</span>`
+      : `<span class="badge wait">Még nincs akció a feltételeid szerint</span>`;
+    const dealList = deals.length
+      ? `<details class="deals"><summary>Akciók megnézése</summary><ul>${deals.map((d) => `
+          <li><b>${d.price == null ? "ár a linken" : money(d.price)}</b> · ${esc(STORE_NAMES[d.store])}${d.match === "maybe" ? " · <em>lehetséges</em>" : ""}<br>
+          <a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.title)}</a></li>`).join("")}</ul></details>`
+      : "";
+    const errs = Object.entries(s.errors || {}).map(([k, v]) => `⚠️ ${esc(STORE_NAMES[k] || k)}: ${esc(v)}`).join("<br>");
+    body = `<div class="price-line"><div>${priceHtml}</div><div class="target">${target}</div></div>
+      ${badge}${dealList}${errs ? `<div class="errs">${errs}</div>` : ""}
+      <div class="checked">Ellenőrizve: ${ago(s.checked)} · ${s.matches} egyező ajánlat</div>`;
+  }
+
+  return `<article class="card ${w.paused ? "paused" : ""}" data-id="${esc(w.id)}">
+    <h2>${esc(watchName(w))}</h2>
+    <div class="chips">${chips.map((c) => `<span class="chip">${esc(c)}</span>`).join("")}</div>
+    ${body}
+    <div class="card-actions">
+      <button class="btn" data-act="edit">Szerkesztés</button>
+      <button class="btn" data-act="pause">${w.paused ? "Folytatás" : "Szünet"}</button>
+      <button class="btn danger" data-act="delete">Törlés</button>
+    </div>
+  </article>`;
+}
+
+function storeOf(url) {
+  const u = (url || "").toLowerCase();
+  if (u.includes("bestbuy.ca")) return "bestbuy";
+  if (u.includes("walmart.ca")) return "walmart";
+  return null;
+}
+
+/* ---------------- load ---------------- */
+
+async function refresh(quiet) {
+  try {
+    const [c, s] = await Promise.all([loadConfig(), loadState()]);
+    config = c.data;
+    state = s;
+    render();
+  } catch (e) {
+    if (e.status === 401 || e.status === 403) {
+      toast("A belépőkód nem érvényes vagy lejárt. Add meg újra.", 4000);
+      show("setup");
+      return;
+    }
+    if (!quiet) toast("Nem sikerült betölteni: " + e.message);
+  }
+}
+
+/* ---------------- sheet (add / edit) ---------------- */
+
+const F = (id) => $("#f_" + id);
+
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll(".seg button").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
+  $("#specFields").hidden = m !== "spec";
+  $("#linkFields").hidden = m !== "link";
+}
+
+function openSheet(w) {
+  editingId = w ? w.id : null;
+  $("#sheetTitle").textContent = w ? "Szerkesztés" : "Új figyelés";
+  $("#sheetMsg").textContent = "";
+  const v = w || { mode: "spec", product: "Apple Watch", version: "", size: "", connectivity: "any", material: "any", color: "", condition: "new", stores: ["bestbuy", "rfd"] };
+  setMode(v.mode || "spec");
+  for (const k of ["product", "version", "size", "color", "url", "name"]) F(k).value = v[k] || "";
+  F("connectivity").value = v.connectivity || "any";
+  F("material").value = v.material || "any";
+  F("condition").value = v.condition || "new";
+  F("maxPrice").value = v.maxPrice ?? "";
+  document.querySelectorAll(".checks input").forEach((c) => (c.checked = (v.stores || []).includes(c.value)));
+  $("#sheet").hidden = false;
+}
+
+function readSheet() {
+  const maxRaw = F("maxPrice").value.trim().replace(",", ".");
+  const base = {
+    id: editingId || "w" + Date.now().toString(36),
+    mode,
+    name: F("name").value.trim(),
+    maxPrice: maxRaw === "" ? null : Number(maxRaw),
+    paused: false,
+  };
+  if (base.maxPrice !== null && !(base.maxPrice > 0)) throw new Error("A célár legyen pozitív szám, vagy hagyd üresen.");
+  if (mode === "link") {
+    const url = F("url").value.trim();
+    if (!/^https?:\/\//i.test(url)) throw new Error("Illessz be egy teljes linket (https://…).");
+    if (storeOf(url) !== "bestbuy") throw new Error("Linkkel most csak a Best Buy megy. Más bolthoz használd a „Leírás alapján” fület.");
+    return { ...base, url };
+  }
+  const stores = [...document.querySelectorAll(".checks input:checked")].map((c) => c.value);
+  const product = F("product").value.trim();
+  if (!product) throw new Error("Add meg a terméket (pl. Apple Watch).");
+  if (!stores.length) throw new Error("Válassz legalább egy boltot.");
+  return {
+    ...base, product,
+    version: F("version").value.trim(),
+    size: F("size").value.trim(),
+    connectivity: F("connectivity").value,
+    material: F("material").value,
+    color: F("color").value.trim(),
+    condition: F("condition").value,
+    stores,
+  };
+}
+
+async function saveSheet() {
+  let w;
+  try { w = readSheet(); } catch (e) { $("#sheetMsg").textContent = e.message; $("#sheetMsg").className = "msg err"; return; }
+  $("#sheetSave").disabled = true;
+  $("#sheetMsg").className = "msg";
+  $("#sheetMsg").textContent = "Mentés…";
+  try {
+    const old = (config.watches || []).find((x) => x.id === w.id);
+    if (old) w.paused = old.paused;
+    await mutate((c) => {
+      c.watches = c.watches || [];
+      const i = c.watches.findIndex((x) => x.id === w.id);
+      if (i >= 0) c.watches[i] = w; else c.watches.push(w);
+    }, `${editingId ? "Módosítva" : "Új figyelés"}: ${watchName(w)}`);
+    $("#sheet").hidden = true;
+    render();
+    toast("Mentve. Most lefut egy ellenőrzés…");
+    runNow(true);
+  } catch (e) {
+    $("#sheetMsg").className = "msg err";
+    $("#sheetMsg").textContent = "Nem sikerült menteni: " + e.message;
+  } finally {
+    $("#sheetSave").disabled = false;
+  }
+}
+
+/* ---------------- run now / test ---------------- */
+
+let polling = null;
+async function runNow(silent) {
+  const msg = $("#runMsg");
+  $("#runNow").disabled = true;
+  try {
+    const before = await latestRun().catch(() => null);
+    await dispatch(false);
+    msg.className = "msg";
+    msg.textContent = "Ellenőrzés elindítva… (kb. 1 perc)";
+    const started = Date.now();
+    clearInterval(polling);
+    polling = setInterval(async () => {
+      const r = await latestRun().catch(() => null);
+      const isNew = r && (!before || r.id !== before.id);
+      if (isNew && r.status === "completed") {
+        clearInterval(polling);
+        $("#runNow").disabled = false;
+        msg.textContent = r.conclusion === "success" ? "Kész ✓" : "Az ellenőrzés hibával állt le – a GitHubon látszik a részlet.";
+        msg.className = r.conclusion === "success" ? "msg" : "msg err";
+        await refresh(true);
+        setTimeout(() => (msg.textContent = ""), 5000);
+      } else if (Date.now() - started > 4 * 60 * 1000) {
+        clearInterval(polling);
+        $("#runNow").disabled = false;
+        msg.textContent = "Még fut – nézz vissza később.";
+      }
+    }, 8000);
+  } catch (e) {
+    $("#runNow").disabled = false;
+    msg.className = "msg err";
+    msg.textContent = "Nem sikerült elindítani: " + e.message;
+    if (!silent) toast(msg.textContent);
+  }
+}
+
+async function testPush() {
+  try {
+    await dispatch(true);
+    toast("Próba értesítés úton… kb. 30–60 mp múlva jön.", 4000);
+  } catch (e) {
+    toast("Nem sikerült: " + e.message);
+  }
+}
+
+/* ---------------- events ---------------- */
+
+$("#setupSave").onclick = async () => {
+  const token = $("#tokenInput").value.trim();
+  const repo = $("#repoInput").value.trim().replace(/^https:\/\/github.com\//, "").replace(/\/$/, "");
+  const m = $("#setupMsg");
+  if (!token || !/^[\w.-]+\/[\w.-]+$/.test(repo)) { m.className = "msg err"; m.textContent = "Add meg a belépőkódot és a repót (felhasznalonev/pricewatch)."; return; }
+  ls.token = token; ls.repo = repo;
+  m.className = "msg"; m.textContent = "Ellenőrzöm…";
+  try {
+    await gh("");
+    $("#tokenInput").value = "";
+    m.textContent = "";
+    show("main");
+    refresh();
+  } catch (e) {
+    ls.token = "";
+    m.className = "msg err";
+    m.textContent = e.status === 404 || e.status === 401
+      ? "Nem jó a belépőkód vagy a repó neve (vagy a kód nem ehhez a repóhoz készült)."
+      : "Hiba: " + e.message;
+  }
+};
+
+$("#addBtn").onclick = () => openSheet(null);
+$("#sheetCancel").onclick = () => ($("#sheet").hidden = true);
+$("#sheetSave").onclick = saveSheet;
+document.querySelectorAll(".seg button").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
+$("#pasteBtn").onclick = async () => {
+  try { F("url").value = (await navigator.clipboard.readText()).trim(); } catch { toast("Nyomj hosszan a mezőbe → Beillesztés"); }
+};
+
+$("#list").onclick = async (ev) => {
+  const btn = ev.target.closest("button[data-act]");
+  if (!btn) return;
+  const id = btn.closest(".card").dataset.id;
+  const w = config.watches.find((x) => x.id === id);
+  if (!w) return;
+  const act = btn.dataset.act;
+  if (act === "edit") return openSheet(w);
+  if (act === "delete" && btn.dataset.sure !== "1") {
+    btn.dataset.sure = "1";
+    btn.textContent = "Biztos?";
+    setTimeout(() => { btn.dataset.sure = ""; btn.textContent = "Törlés"; }, 3000);
+    return;
+  }
+  btn.disabled = true;
+  try {
+    await mutate((c) => {
+      const i = c.watches.findIndex((x) => x.id === id);
+      if (i < 0) return;
+      if (act === "delete") c.watches.splice(i, 1);
+      if (act === "pause") c.watches[i].paused = !c.watches[i].paused;
+    }, `${act === "delete" ? "Törölve" : "Szünet/folytatás"}: ${watchName(w)}`);
+    render();
+    toast(act === "delete" ? "Törölve" : w.paused ? "Folytatva" : "Szüneteltetve");
+  } catch (e) {
+    toast("Nem sikerült: " + e.message);
+    btn.disabled = false;
+  }
+};
+
+$("#runNow").onclick = () => runNow(false);
+$("#testPush").onclick = testPush;
+$("#settingsBtn").onclick = () => { $("#repoShow").textContent = ls.repo; $("#settings").hidden = false; };
+$("#settingsClose").onclick = () => ($("#settings").hidden = true);
+$("#logout").onclick = () => { ls.token = ""; $("#settings").hidden = true; show("setup"); };
+document.addEventListener("visibilitychange", () => { if (!document.hidden && ls.token) refresh(true); });
+
+/* ---------------- demo mode (local testing, ?demo) ---------------- */
+
+let demoConfig = null;
+async function demoApi(path, opts) {
+  if (!demoConfig) {
+    demoConfig = await (await fetch("demo/config.json")).json();
+  }
+  if (path === "") return {};
+  if (path === "/contents/config.json") {
+    if (opts.method === "PUT") { demoConfig = JSON.parse(b64decode(JSON.parse(opts.body).content)); return {}; }
+    return { content: b64encode(JSON.stringify(demoConfig)), sha: "demo" };
+  }
+  if (path === "/contents/state.json") return (await fetch("demo/state.json")).text();
+  if (path.includes("/dispatches")) return null;
+  if (path.startsWith("/actions/runs")) return { workflow_runs: [{ id: Date.now(), status: "completed", conclusion: "success" }] };
+  throw Object.assign(new Error("demo 404"), { status: 404 });
+}
+
+/* ---------------- start ---------------- */
+
+if (DEMO) { ls.token = "demo"; ls.repo = "demo/demo"; }
+if (!DEMO && localStorage.getItem("pw_repo") === "demo/demo") { ls.token = ""; localStorage.removeItem("pw_repo"); }
+$("#repoInput").value = ls.repo;
+if (ls.token && ls.repo) { show("main"); refresh(); } else { show("setup"); }
+setInterval(() => { if (!document.hidden && ls.token && $("#sheet").hidden) refresh(true); }, 5 * 60 * 1000);
