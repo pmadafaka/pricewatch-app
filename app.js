@@ -4,7 +4,7 @@
 
 const DEFAULT_REPO = "pmadafaka/pricewatch";
 const WORKFLOW = "watch.yml";
-const STORE_NAMES = { bestbuy: "Best Buy", walmart: "Walmart", rfd: "RedFlagDeals", link: "Link" };
+const STORE_NAMES = { bestbuy: "Best Buy", walmart: "Walmart", rfd: "RedFlagDeals", amazon: "Amazon.ca", link: "Link" };
 const DEMO = new URLSearchParams(location.search).has("demo");
 
 const $ = (s) => document.querySelector(s);
@@ -287,7 +287,7 @@ function openSheet(w) {
   editingId = w ? w.id : null;
   $("#sheetTitle").textContent = w ? "Szerkesztés" : "Új figyelés";
   $("#sheetMsg").textContent = "";
-  const v = w || { mode: "spec", product: "Apple Watch", version: "", size: "", connectivity: "any", material: "any", color: "", conditions: ["new", "openbox", "refurb"], stores: ["bestbuy", "rfd"] };
+  const v = w || { mode: "spec", product: "Apple Watch", version: "", size: "", connectivity: "any", material: "any", color: "", conditions: ["new", "openbox", "refurb"], stores: ["bestbuy", "amazon", "rfd"] };
   setMode(v.mode || "spec");
   for (const k of ["product", "version", "size", "color", "url", "name"]) F(k).value = v[k] || "";
   F("connectivity").value = v.connectivity || "any";
