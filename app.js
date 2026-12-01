@@ -164,7 +164,12 @@ function show(id) {
 
 const CONN = { any: null, gps: "csak GPS", cellular: "GPS + Cellular" };
 const MAT = { any: null, aluminum: "alumínium", titanium: "titán", "stainless steel": "acél" };
-const COND = { new: "csak új", openbox: "új vagy Open Box", any: "bármilyen állapot" };
+const COND_LABEL = { new: "Új", openbox: "Open Box", refurb: "Felújított/használt" };
+const COND_ORDER = ["new", "openbox", "refurb"];
+function condsOf(w) {
+  if (w.conditions && w.conditions.length) return w.conditions;
+  return { new: ["new"], openbox: ["new", "openbox"] }[w.condition || "new"] || COND_ORDER;
+}
 
 function render() {
   $("#lastRun").textContent = `Utolsó ellenőrzés: ${ago(state.last_run)}`;
@@ -188,15 +193,16 @@ function cardHtml(w) {
   const s = (state.watches || {})[w.id];
   const chips = w.mode === "link"
     ? [STORE_NAMES[storeOf(w.url)] || "link"]
-    : [w.size, CONN[w.connectivity], MAT[w.material], w.color, COND[w.condition || "new"],
-       (w.stores || []).map((x) => STORE_NAMES[x]).join(", ")].filter(Boolean);
+    : [w.size, CONN[w.connectivity], MAT[w.material], w.color,
+       condsOf(w).map((c) => COND_LABEL[c]).join(" + "),
+       (w.stores || []).filter((x) => x !== "walmart").map((x) => STORE_NAMES[x]).join(", ")].filter(Boolean);
 
   const hasTarget = w.maxPrice !== null && w.maxPrice !== "" && w.maxPrice !== undefined;
   const target = hasTarget ? `Célár<br><b>${money(w.maxPrice)}</b>` : `Célár<br><b>bármilyen leárazás</b>`;
 
   let body;
   if (w.paused) {
-    body = `<span class="badge wait">⏸ Szüneteltetve</span>`;
+    body = `<span class="badge wait">⏸ Kikapcsolva – most nem figyeli</span>`;
   } else if (!s) {
     body = `<span class="badge wait">⏳ A következő ellenőrzésnél nézi meg</span>`;
   } else {
@@ -207,16 +213,25 @@ function cardHtml(w) {
          <div class="best-from">legolcsóbb most: <a href="${esc(best.url)}" target="_blank" rel="noopener">${esc(STORE_NAMES[best.store])} ↗</a></div>`
       : `<div class="price">–</div><div class="best-from">${s.matches ? "csak akciós hirdetés, ár nélkül" : "nincs egyező termék"}</div>`;
     const badge = deals.length
-      ? `<span class="badge good">🎉 ${deals.length} akció most${deals.length >= 10 ? "+" : ""}</span>`
+      ? `<span class="badge good">🎉 ${deals.length} akció most${deals.length >= 30 ? "+" : ""}</span>`
       : `<span class="badge wait">Még nincs akció a feltételeid szerint</span>`;
+    const bbc = s.best_by_cond || {};
+    const catRows = w.mode === "link" ? "" : `<div class="cats">${condsOf(w).map((c) => {
+      const o = bbc[c];
+      return `<div class="cat"><span>${COND_LABEL[c]}</span>${o
+        ? `<a href="${esc(o.url)}" target="_blank" rel="noopener"><b>${money(o.price)}</b> · ${esc(STORE_NAMES[o.store])} ↗</a>`
+        : `<em>nincs most</em>`}</div>`;
+    }).join("")}</div>`;
+    const groups = COND_ORDER.map((c) => [c, deals.filter((d) => (d.cond || "new") === c)]).filter(([, l]) => l.length);
     const dealList = deals.length
-      ? `<details class="deals"><summary>Akciók megnézése</summary><ul>${deals.map((d) => `
+      ? `<details class="deals"><summary>Akciók megnézése</summary>${groups.map(([c, l]) => `
+          <h3>${COND_LABEL[c]} (${l.length})</h3><ul>${l.map((d) => `
           <li><b>${d.price == null ? "ár a linken" : money(d.price)}</b> · ${esc(STORE_NAMES[d.store])}${d.match === "maybe" ? " · <em>lehetséges</em>" : ""}<br>
-          <a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.title)}</a></li>`).join("")}</ul></details>`
+          <a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.title)}</a></li>`).join("")}</ul>`).join("")}</details>`
       : "";
     const errs = Object.entries(s.errors || {}).map(([k, v]) => `⚠️ ${esc(STORE_NAMES[k] || k)}: ${esc(v)}`).join("<br>");
     body = `<div class="price-line"><div>${priceHtml}</div><div class="target">${target}</div></div>
-      ${badge}${dealList}${errs ? `<div class="errs">${errs}</div>` : ""}
+      ${catRows}${badge}${dealList}${errs ? `<div class="errs">${errs}</div>` : ""}
       <div class="checked">Ellenőrizve: ${ago(s.checked)} · ${s.matches} egyező ajánlat</div>`;
   }
 
@@ -226,7 +241,7 @@ function cardHtml(w) {
     ${body}
     <div class="card-actions">
       <button class="btn" data-act="edit">Szerkesztés</button>
-      <button class="btn" data-act="pause">${w.paused ? "Folytatás" : "Szünet"}</button>
+      <button class="btn" data-act="pause">${w.paused ? "▶︎ Bekapcsolás" : "⏸ Kikapcsolás"}</button>
       <button class="btn danger" data-act="delete">Törlés</button>
     </div>
   </article>`;
@@ -272,14 +287,15 @@ function openSheet(w) {
   editingId = w ? w.id : null;
   $("#sheetTitle").textContent = w ? "Szerkesztés" : "Új figyelés";
   $("#sheetMsg").textContent = "";
-  const v = w || { mode: "spec", product: "Apple Watch", version: "", size: "", connectivity: "any", material: "any", color: "", condition: "new", stores: ["bestbuy", "rfd"] };
+  const v = w || { mode: "spec", product: "Apple Watch", version: "", size: "", connectivity: "any", material: "any", color: "", conditions: ["new", "openbox", "refurb"], stores: ["bestbuy", "rfd"] };
   setMode(v.mode || "spec");
   for (const k of ["product", "version", "size", "color", "url", "name"]) F(k).value = v[k] || "";
   F("connectivity").value = v.connectivity || "any";
   F("material").value = v.material || "any";
-  F("condition").value = v.condition || "new";
   F("maxPrice").value = v.maxPrice ?? "";
-  document.querySelectorAll(".checks input").forEach((c) => (c.checked = (v.stores || []).includes(c.value)));
+  document.querySelectorAll("#storeChecks input").forEach((c) => (c.checked = (v.stores || []).includes(c.value)));
+  const conds = condsOf(v);
+  document.querySelectorAll("#condChecks input").forEach((c) => (c.checked = conds.includes(c.value)));
   $("#sheet").hidden = false;
 }
 
@@ -299,10 +315,12 @@ function readSheet() {
     if (storeOf(url) !== "bestbuy") throw new Error("Linkkel most csak a Best Buy megy. Más bolthoz használd a „Leírás alapján” fület.");
     return { ...base, url };
   }
-  const stores = [...document.querySelectorAll(".checks input:checked")].map((c) => c.value);
+  const stores = [...document.querySelectorAll("#storeChecks input:checked")].map((c) => c.value);
+  const conditions = [...document.querySelectorAll("#condChecks input:checked")].map((c) => c.value);
   const product = F("product").value.trim();
   if (!product) throw new Error("Add meg a terméket (pl. Apple Watch).");
   if (!stores.length) throw new Error("Válassz legalább egy boltot.");
+  if (!conditions.length) throw new Error("Válassz legalább egy állapotot (Új, Open Box, Felújított).");
   return {
     ...base, product,
     version: F("version").value.trim(),
@@ -310,7 +328,7 @@ function readSheet() {
     connectivity: F("connectivity").value,
     material: F("material").value,
     color: F("color").value.trim(),
-    condition: F("condition").value,
+    conditions,
     stores,
   };
 }
@@ -440,9 +458,9 @@ $("#list").onclick = async (ev) => {
       if (i < 0) return;
       if (act === "delete") c.watches.splice(i, 1);
       if (act === "pause") c.watches[i].paused = !c.watches[i].paused;
-    }, `${act === "delete" ? "Törölve" : "Szünet/folytatás"}: ${watchName(w)}`);
+    }, `${act === "delete" ? "Törölve" : w.paused ? "Bekapcsolva" : "Kikapcsolva"}: ${watchName(w)}`);
     render();
-    toast(act === "delete" ? "Törölve" : w.paused ? "Folytatva" : "Szüneteltetve");
+    toast(act === "delete" ? "Törölve" : w.paused ? "Bekapcsolva – újra figyeli" : "Kikapcsolva – nem figyeli, amíg vissza nem kapcsolod");
   } catch (e) {
     toast("Nem sikerült: " + e.message);
     btn.disabled = false;

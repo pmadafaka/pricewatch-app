@@ -53,7 +53,7 @@
 
     <div id="stores" class="stores"></div>
 
-    <p class="foot">Az Amazon.ca-t a Keepa app figyeli. Az ellenőrzés óránként fut, a telefonod nélkül is.</p>
+    <p class="foot">Óránként ellenőriz, a telefonod nélkül is. Az Amazon.ca-t közvetlenül a Keepa app figyeli; az Amazon, Costco és Walmart akciói a RedFlagDealsen keresztül is jönnek.</p>
   </section>
 
   <button id="addBtn" class="fab" hidden>＋ Új figyelés</button>
@@ -98,18 +98,19 @@
         </div>
         <label class="field"><span>Szín <em>(nem kötelező, angolul: black, gold…)</em></span>
           <input id="f_color" type="text" placeholder="mindegy" autocapitalize="off"></label>
-        <label class="field"><span>Állapot</span>
-          <select id="f_condition">
-            <option value="new">csak új</option>
-            <option value="openbox">új vagy Open Box (kibontott)</option>
-            <option value="any">bármilyen (felújított, használt is)</option>
-          </select></label>
+        <fieldset class="field">
+          <span>Állapot <em>– külön kategóriában mutatja</em></span>
+          <div class="checks" id="condChecks">
+            <label><input type="checkbox" value="new" checked> Új</label>
+            <label><input type="checkbox" value="openbox" checked> Open Box <em>(kibontott, de új)</em></label>
+            <label><input type="checkbox" value="refurb" checked> Felújított / használt</label>
+          </div>
+        </fieldset>
         <fieldset class="field">
           <span>Boltok</span>
-          <div class="checks">
+          <div class="checks" id="storeChecks">
             <label><input type="checkbox" value="bestbuy" checked> Best Buy</label>
-            <label><input type="checkbox" value="walmart"> Walmart <em>(gyakran letiltja a figyelőt)</em></label>
-            <label><input type="checkbox" value="rfd" checked> RedFlagDeals <em>(akciófórum)</em></label>
+            <label><input type="checkbox" value="rfd" checked> RedFlagDeals <em>(akciófórum – Amazon, Costco, Walmart akciói is)</em></label>
           </div>
         </fieldset>
       </div>
