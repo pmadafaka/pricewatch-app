@@ -8,9 +8,28 @@ const STORE_NAMES = { bestbuy: "Best Buy", walmart: "Walmart", rfd: "RedFlagDeal
 const DEMO = new URLSearchParams(location.search).has("demo");
 
 const $ = (s) => document.querySelector(s);
+/* The token is kept in localStorage AND a long-lived cookie, and persistent storage is
+   requested, so iOS does not drop it and the home-screen app keeps it between launches. */
+const COOKIE_PATH = location.pathname.replace(/[^/]*$/, "");
+function cookieGet(name) {
+  const m = document.cookie.match(new RegExp("(?:^|; )" + name + "=([^;]*)"));
+  return m ? decodeURIComponent(m[1]) : "";
+}
+function cookieSet(name, v) {
+  const life = v ? "Max-Age=31536000" : "Max-Age=0";
+  document.cookie = `${name}=${encodeURIComponent(v || "")}; ${life}; Path=${COOKIE_PATH}; SameSite=Strict${location.protocol === "https:" ? "; Secure" : ""}`;
+}
 const ls = {
-  get token() { return localStorage.getItem("pw_token") || ""; },
-  set token(v) { v ? localStorage.setItem("pw_token", v) : localStorage.removeItem("pw_token"); },
+  get token() {
+    const t = localStorage.getItem("pw_token") || cookieGet("pw_token");
+    if (t && !localStorage.getItem("pw_token")) localStorage.setItem("pw_token", t);
+    return t || "";
+  },
+  set token(v) {
+    v ? localStorage.setItem("pw_token", v) : localStorage.removeItem("pw_token");
+    cookieSet("pw_token", v);
+    if (v && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  },
   get repo() { return localStorage.getItem("pw_repo") || (DEFAULT_REPO.startsWith("__") ? "" : DEFAULT_REPO); },
   set repo(v) { localStorage.setItem("pw_repo", v); },
 };
