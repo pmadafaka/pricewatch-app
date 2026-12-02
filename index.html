@@ -98,29 +98,31 @@
         </div>
         <label class="field"><span>Szín <em>(nem kötelező, angolul: black, gold…)</em></span>
           <input id="f_color" type="text" placeholder="mindegy" autocapitalize="off"></label>
-        <fieldset class="field">
-          <span>Állapot <em>– külön kategóriában mutatja</em></span>
-          <div class="checks" id="condChecks">
-            <label><input type="checkbox" value="new" checked> Új</label>
-            <label><input type="checkbox" value="openbox" checked> Open Box <em>(kibontott, de új)</em></label>
-            <label><input type="checkbox" value="refurb" checked> Felújított / használt</label>
-          </div>
-        </fieldset>
-        <fieldset class="field">
-          <span>Boltok</span>
-          <div class="checks" id="storeChecks">
-            <label><input type="checkbox" value="bestbuy" checked> Best Buy</label>
-            <label><input type="checkbox" value="amazon" checked> Amazon.ca <em>(6 óránként)</em></label>
-            <label><input type="checkbox" value="rfd" checked> RedFlagDeals <em>(akciófórum – Costco, Walmart akciói is)</em></label>
-          </div>
-        </fieldset>
       </div>
 
       <div id="linkFields" hidden>
-        <label class="field"><span>Termék linkje <em>(Best Buy)</em></span>
-          <input id="f_url" type="url" placeholder="https://www.bestbuy.ca/…" autocapitalize="off"></label>
+        <label class="field"><span>Termék linkje <em>(bármelyik bolt)</em></span>
+          <input id="f_url" type="url" placeholder="https://… (Amazon, Best Buy, Walmart, Long &amp; McQuade…)" autocapitalize="off"></label>
         <button id="pasteBtn" class="btn ghost small">Beillesztés vágólapról</button>
+        <p class="hint">A linkből kideríti, melyik termék ez, és az alábbi boltokban keresi ugyanazt.</p>
       </div>
+
+      <fieldset class="field">
+        <span>Állapot <em>– külön kategóriában mutatja</em></span>
+        <div class="checks" id="condChecks">
+          <label><input type="checkbox" value="new" checked> Új</label>
+          <label><input type="checkbox" value="openbox" checked> Open Box <em>(kibontott, de új)</em></label>
+          <label><input type="checkbox" value="refurb" checked> Felújított / használt</label>
+        </div>
+      </fieldset>
+      <fieldset class="field">
+        <span>Boltok</span>
+        <div class="checks" id="storeChecks">
+          <label><input type="checkbox" value="bestbuy" checked> Best Buy</label>
+          <label><input type="checkbox" value="amazon" checked> Amazon.ca <em>(6 óránként)</em></label>
+          <label><input type="checkbox" value="rfd" checked> RedFlagDeals <em>(akciófórum – Costco, Walmart akciói is)</em></label>
+        </div>
+      </fieldset>
 
       <label class="field"><span>Célár (CAD) <em>– üresen hagyva minden leárazásnál szól</em></span>
         <input id="f_maxPrice" type="number" inputmode="decimal" min="0" step="1" placeholder="pl. 450"></label>

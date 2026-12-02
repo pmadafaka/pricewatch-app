@@ -144,3 +144,5 @@ details.deals b { white-space: nowrap; }
 .cat a { color: var(--ink); text-decoration: none; }
 .cat a b { color: var(--accent); }
 details.deals h3 { font-size: 14px; margin: 12px 0 0; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+
+.hint { font-size: 13px; opacity: .7; margin: 8px 2px 0; }

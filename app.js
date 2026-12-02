@@ -4,7 +4,7 @@
 
 const DEFAULT_REPO = "pmadafaka/pricewatch";
 const WORKFLOW = "watch.yml";
-const STORE_NAMES = { bestbuy: "Best Buy", walmart: "Walmart", rfd: "RedFlagDeals", amazon: "Amazon.ca", link: "Link" };
+const STORE_NAMES = { bestbuy: "Best Buy", walmart: "Walmart", rfd: "RedFlagDeals", amazon: "Amazon.ca", web: "A link oldala", link: "Link" };
 const DEMO = new URLSearchParams(location.search).has("demo");
 
 const $ = (s) => document.querySelector(s);
@@ -140,8 +140,9 @@ function esc(s) {
 function watchName(w) {
   if (w.name) return w.name;
   if (w.mode === "link") {
-    const best = state.watches?.[w.id]?.best;
-    return best ? best.title.slice(0, 60) : "Termék linkről";
+    const s = state.watches?.[w.id];
+    const t = s?.identified || s?.best?.title;
+    return t ? t.slice(0, 60) : "Termék linkről";
   }
   return [w.product, w.version, w.size].filter(Boolean).join(" ");
 }
@@ -191,8 +192,9 @@ function render() {
 
 function cardHtml(w) {
   const s = (state.watches || {})[w.id];
+  const linkStores = (w.stores || ["bestbuy", "amazon", "rfd"]).filter((x) => x !== "walmart").map((x) => STORE_NAMES[x]).join(", ");
   const chips = w.mode === "link"
-    ? [STORE_NAMES[storeOf(w.url)] || "link"]
+    ? ["🔗 " + (STORE_NAMES[storeOf(w.url)] || hostOf(w.url)), linkStores]
     : [w.size, CONN[w.connectivity], MAT[w.material], w.color,
        condsOf(w).map((c) => COND_LABEL[c]).join(" + "),
        (w.stores || []).filter((x) => x !== "walmart").map((x) => STORE_NAMES[x]).join(", ")].filter(Boolean);
@@ -216,7 +218,7 @@ function cardHtml(w) {
       ? `<span class="badge good">🎉 ${deals.length} akció most${deals.length >= 30 ? "+" : ""}</span>`
       : `<span class="badge wait">Még nincs akció a feltételeid szerint</span>`;
     const bbc = s.best_by_cond || {};
-    const catRows = w.mode === "link" ? "" : `<div class="cats">${condsOf(w).map((c) => {
+    const catRows = `<div class="cats">${condsOf(w).map((c) => {
       const o = bbc[c];
       return `<div class="cat"><span>${COND_LABEL[c]}</span>${o
         ? `<a href="${esc(o.url)}" target="_blank" rel="noopener"><b>${money(o.price)}</b> · ${esc(STORE_NAMES[o.store])} ↗</a>`
@@ -250,8 +252,13 @@ function cardHtml(w) {
 function storeOf(url) {
   const u = (url || "").toLowerCase();
   if (u.includes("bestbuy.ca")) return "bestbuy";
-  if (u.includes("walmart.ca")) return "walmart";
+  if (u.includes("walmart.ca") || u.includes("walmart.com")) return "walmart";
+  if (/(^|[\/.])amazon\.(ca|com)\b|(^|[\/.])a\.co\/|amzn\./.test(u)) return "amazon";
   return null;
+}
+
+function hostOf(url) {
+  try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return "link"; }
 }
 
 /* ---------------- load ---------------- */
@@ -293,7 +300,7 @@ function openSheet(w) {
   F("connectivity").value = v.connectivity || "any";
   F("material").value = v.material || "any";
   F("maxPrice").value = v.maxPrice ?? "";
-  document.querySelectorAll("#storeChecks input").forEach((c) => (c.checked = (v.stores || []).includes(c.value)));
+  document.querySelectorAll("#storeChecks input").forEach((c) => (c.checked = (v.stores || (v.mode === "link" ? ["bestbuy", "amazon", "rfd"] : [])).includes(c.value)));
   const conds = condsOf(v);
   document.querySelectorAll("#condChecks input").forEach((c) => (c.checked = conds.includes(c.value)));
   $("#sheet").hidden = false;
@@ -312,11 +319,14 @@ function readSheet() {
   if (mode === "link") {
     const url = F("url").value.trim();
     if (!/^https?:\/\//i.test(url)) throw new Error("Illessz be egy teljes linket (https://…).");
-    if (storeOf(url) !== "bestbuy") throw new Error("Linkkel most csak a Best Buy megy. Más bolthoz használd a „Leírás alapján” fület.");
-    return { ...base, url };
   }
   const stores = [...document.querySelectorAll("#storeChecks input:checked")].map((c) => c.value);
   const conditions = [...document.querySelectorAll("#condChecks input:checked")].map((c) => c.value);
+  if (mode === "link") {
+    if (!stores.length) throw new Error("Válassz legalább egy boltot.");
+    if (!conditions.length) throw new Error("Válassz legalább egy állapotot (Új, Open Box, Felújított).");
+    return { ...base, url: F("url").value.trim(), stores, conditions };
+  }
   const product = F("product").value.trim();
   if (!product) throw new Error("Add meg a terméket (pl. Apple Watch).");
   if (!stores.length) throw new Error("Válassz legalább egy boltot.");
