@@ -4,7 +4,7 @@
 
 const DEFAULT_REPO = "pmadafaka/pricewatch";
 const WORKFLOW = "watch.yml";
-const STORE_NAMES = { bestbuy: "Best Buy", walmart: "Walmart", rfd: "RedFlagDeals", amazon: "Amazon.ca", web: "A link oldala", link: "Link" };
+const STORE_NAMES = { bestbuy: "Best Buy", walmart: "Walmart", rfd: "RedFlagDeals", amazon: "Amazon.ca", google: "Google Shopping", reverb: "Reverb", web: "A link oldala", link: "Link" };
 const DEMO = new URLSearchParams(location.search).has("demo");
 
 const $ = (s) => document.querySelector(s);
@@ -192,7 +192,7 @@ function render() {
 
 function cardHtml(w) {
   const s = (state.watches || {})[w.id];
-  const linkStores = (w.stores || ["bestbuy", "amazon", "rfd"]).filter((x) => x !== "walmart").map((x) => STORE_NAMES[x]).join(", ");
+  const linkStores = (w.stores || ["bestbuy", "amazon", "google", "reverb", "rfd"]).filter((x) => x !== "walmart").map((x) => STORE_NAMES[x]).join(", ");
   const chips = w.mode === "link"
     ? ["🔗 " + (STORE_NAMES[storeOf(w.url)] || hostOf(w.url)), linkStores]
     : [w.size, CONN[w.connectivity], MAT[w.material], w.color,
@@ -212,7 +212,7 @@ function cardHtml(w) {
     const deals = s.deals || [];
     const priceHtml = best
       ? `<div class="price">${money(best.price)}${best.regular && best.regular > best.price + 0.01 ? `<small>${money(best.regular)}</small>` : ""}</div>
-         <div class="best-from">legolcsóbb most: <a href="${esc(best.url)}" target="_blank" rel="noopener">${esc(STORE_NAMES[best.store])} ↗</a></div>`
+         <div class="best-from">legolcsóbb most: <a href="${esc(best.url)}" target="_blank" rel="noopener">${esc(best.seller || STORE_NAMES[best.store])} ↗</a></div>`
       : `<div class="price">–</div><div class="best-from">${s.matches ? "csak akciós hirdetés, ár nélkül" : "nincs egyező termék"}</div>`;
     const badge = deals.length
       ? `<span class="badge good">🎉 ${deals.length} akció most${deals.length >= 30 ? "+" : ""}</span>`
@@ -221,14 +221,14 @@ function cardHtml(w) {
     const catRows = `<div class="cats">${condsOf(w).map((c) => {
       const o = bbc[c];
       return `<div class="cat"><span>${COND_LABEL[c]}</span>${o
-        ? `<a href="${esc(o.url)}" target="_blank" rel="noopener"><b>${money(o.price)}</b> · ${esc(STORE_NAMES[o.store])} ↗</a>`
+        ? `<a href="${esc(o.url)}" target="_blank" rel="noopener"><b>${money(o.price)}</b> · ${esc(o.seller || STORE_NAMES[o.store])} ↗</a>`
         : `<em>nincs most</em>`}</div>`;
     }).join("")}</div>`;
     const groups = COND_ORDER.map((c) => [c, deals.filter((d) => (d.cond || "new") === c)]).filter(([, l]) => l.length);
     const dealList = deals.length
       ? `<details class="deals"><summary>Akciók megnézése</summary>${groups.map(([c, l]) => `
           <h3>${COND_LABEL[c]} (${l.length})</h3><ul>${l.map((d) => `
-          <li><b>${d.price == null ? "ár a linken" : money(d.price)}</b> · ${esc(STORE_NAMES[d.store])}${d.match === "maybe" ? " · <em>lehetséges</em>" : ""}<br>
+          <li><b>${d.price == null ? "ár a linken" : money(d.price)}</b> · ${esc(d.seller || STORE_NAMES[d.store])}${d.match === "maybe" ? " · <em>lehetséges</em>" : ""}<br>
           <a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.title)}</a></li>`).join("")}</ul>`).join("")}</details>`
       : "";
     const errs = Object.entries(s.errors || {}).map(([k, v]) => `⚠️ ${esc(STORE_NAMES[k] || k)}: ${esc(v)}`).join("<br>");
@@ -294,13 +294,13 @@ function openSheet(w) {
   editingId = w ? w.id : null;
   $("#sheetTitle").textContent = w ? "Szerkesztés" : "Új figyelés";
   $("#sheetMsg").textContent = "";
-  const v = w || { mode: "spec", product: "Apple Watch", version: "", size: "", connectivity: "any", material: "any", color: "", conditions: ["new", "openbox", "refurb"], stores: ["bestbuy", "amazon", "rfd"] };
+  const v = w || { mode: "spec", product: "Apple Watch", version: "", size: "", connectivity: "any", material: "any", color: "", conditions: ["new", "openbox", "refurb"], stores: ["bestbuy", "amazon", "google", "rfd"] };
   setMode(v.mode || "spec");
   for (const k of ["product", "version", "size", "color", "url", "name"]) F(k).value = v[k] || "";
   F("connectivity").value = v.connectivity || "any";
   F("material").value = v.material || "any";
   F("maxPrice").value = v.maxPrice ?? "";
-  document.querySelectorAll("#storeChecks input").forEach((c) => (c.checked = (v.stores || (v.mode === "link" ? ["bestbuy", "amazon", "rfd"] : [])).includes(c.value)));
+  document.querySelectorAll("#storeChecks input").forEach((c) => (c.checked = (v.stores || (v.mode === "link" ? ["bestbuy", "amazon", "google", "reverb", "rfd"] : [])).includes(c.value)));
   const conds = condsOf(v);
   document.querySelectorAll("#condChecks input").forEach((c) => (c.checked = conds.includes(c.value)));
   $("#sheet").hidden = false;
