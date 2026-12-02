@@ -194,10 +194,11 @@ function cardHtml(w) {
   const s = (state.watches || {})[w.id];
   const linkStores = (w.stores || ["bestbuy", "amazon", "google", "reverb", "rfd"]).filter((x) => x !== "walmart").map((x) => STORE_NAMES[x]).join(", ");
   const chips = w.mode === "link"
-    ? ["🔗 " + (STORE_NAMES[storeOf(w.url)] || hostOf(w.url)), linkStores]
+    ? ["🔗 " + (STORE_NAMES[storeOf(w.url)] || hostOf(w.url)), linkStores, ...(w.shops || []).map((x) => "★ " + x)]
     : [w.size, CONN[w.connectivity], MAT[w.material], w.color,
        condsOf(w).map((c) => COND_LABEL[c]).join(" + "),
-       (w.stores || []).filter((x) => x !== "walmart").map((x) => STORE_NAMES[x]).join(", ")].filter(Boolean);
+       (w.stores || []).filter((x) => x !== "walmart").map((x) => STORE_NAMES[x]).join(", "),
+       ...(w.shops || []).map((x) => "★ " + x)].filter(Boolean);
 
   const hasTarget = w.maxPrice !== null && w.maxPrice !== "" && w.maxPrice !== undefined;
   const target = hasTarget ? `Célár<br><b>${money(w.maxPrice)}</b>` : `Célár<br><b>bármilyen leárazás</b>`;
@@ -300,6 +301,7 @@ function openSheet(w) {
   F("connectivity").value = v.connectivity || "any";
   F("material").value = v.material || "any";
   F("maxPrice").value = v.maxPrice ?? "";
+  F("shops").value = (v.shops || []).join(", ");
   document.querySelectorAll("#storeChecks input").forEach((c) => (c.checked = (v.stores || (v.mode === "link" ? ["bestbuy", "amazon", "google", "reverb", "rfd"] : [])).includes(c.value)));
   const conds = condsOf(v);
   document.querySelectorAll("#condChecks input").forEach((c) => (c.checked = conds.includes(c.value)));
@@ -314,6 +316,7 @@ function readSheet() {
     name: F("name").value.trim(),
     maxPrice: maxRaw === "" ? null : Number(maxRaw),
     paused: false,
+    shops: F("shops").value.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 5),
   };
   if (base.maxPrice !== null && !(base.maxPrice > 0)) throw new Error("A célár legyen pozitív szám, vagy hagyd üresen.");
   if (mode === "link") {
