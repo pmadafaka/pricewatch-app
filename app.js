@@ -242,6 +242,7 @@ function cardHtml(w) {
     <h2>${esc(watchName(w))}</h2>
     <div class="chips">${chips.map((c) => `<span class="chip">${esc(c)}</span>`).join("")}</div>
     ${body}
+    ${s && !w.paused ? `<button class="btn wide shops-btn" data-act="shops">🏷 Minden bolt és ár${s.matches ? ` (${s.matches})` : ""}</button>` : ""}
     <div class="card-actions">
       <button class="btn" data-act="edit">Szerkesztés</button>
       <button class="btn" data-act="pause">${w.paused ? "▶︎ Bekapcsolás" : "⏸ Kikapcsolás"}</button>
@@ -371,6 +372,57 @@ async function saveSheet() {
   }
 }
 
+/* ---------------- all shops & prices ---------------- */
+
+function offerKey(o) { return o.url || `${o.store}|${o.title}|${o.price}`; }
+
+function openShops(w) {
+  const s = (state.watches || {})[w.id] || {};
+  let offers = s.offers;
+  const partial = !offers;
+  if (partial) {
+    // state written before the full list existed: show what we have
+    const seen = new Set();
+    offers = [...Object.values(s.best_by_cond || {}), s.best, ...(s.deals || [])].filter(Boolean)
+      .filter((o) => !seen.has(offerKey(o)) && seen.add(offerKey(o)));
+    offers.sort((a, b) => (a.price == null) - (b.price == null) || (a.price || 0) - (b.price || 0));
+  }
+  const dealKeys = new Set((s.deals || []).map(offerKey));
+  const groups = new Map();
+  for (const o of offers) {
+    const name = o.seller || STORE_NAMES[o.store] || o.store;
+    if (!groups.has(name)) groups.set(name, { via: o.seller && o.store !== "web" && o.store !== "shopify" ? STORE_NAMES[o.store] : "", list: [] });
+    groups.get(name).list.push(o);
+  }
+  const shopHtml = [...groups].map(([name, g]) => `
+    <section class="shop">
+      <h3>${esc(name)}${g.via ? ` <em>· ${esc(g.via)}</em>` : ""}</h3>
+      <ul>${g.list.map((o) => `
+        <li>
+          <div class="shop-price"><b>${o.price == null ? "ár a linken" : money(o.price)}</b>${o.regular && o.price != null && o.regular > o.price + 0.01 ? ` <small>${money(o.regular)}</small>` : ""}
+            <span class="chip">${COND_LABEL[o.cond || "new"]}</span>${dealKeys.has(offerKey(o)) ? ` <span class="chip good">🎉 akció</span>` : ""}${o.match === "maybe" ? ` <span class="chip">lehetséges</span>` : ""}</div>
+          <a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.title || "Megnyitás")} ↗</a>
+        </li>`).join("")}</ul>
+    </section>`).join("");
+
+  const found = new Set(offers.map((o) => o.store));
+  const errors = s.errors || {};
+  const checkedStores = (s.stores || []).filter((k) => k !== "walmart" && !found.has(k));
+  const empty = checkedStores.map((k) => `<li>${esc(STORE_NAMES[k] || k)} – ${errors[k] ? "⚠️ " + esc(errors[k]) : "nincs egyező termék"}</li>`).join("");
+
+  $("#shopsBody").innerHTML = `
+    <h2 class="shops-title">${esc(watchName(w))}</h2>
+    <p class="sub">${offers.length} ajánlat ${groups.size} helyről · ellenőrizve: ${ago(s.checked)} · legolcsóbb elöl</p>
+    ${partial ? `<p class="hint">A teljes lista a következő ellenőrzés után jelenik meg (↻ Ellenőrzés most). Addig csak a legjobb árak és akciók látszanak.</p>` : ""}
+    ${shopHtml || `<div class="empty">Most egyik boltban sincs egyező termék.</div>`}
+    ${empty ? `<div class="shop none"><h3>Ahol nem talált</h3><ul>${empty}</ul></div>` : ""}`;
+  $("#shopsSheet").hidden = false;
+  $("#shopsSheet .sheet-card").scrollTop = 0;
+}
+
+$("#shopsClose").onclick = () => ($("#shopsSheet").hidden = true);
+$("#shopsSheet").onclick = (ev) => { if (ev.target.id === "shopsSheet") $("#shopsSheet").hidden = true; };
+
 /* ---------------- run now / test ---------------- */
 
 let polling = null;
@@ -451,11 +503,20 @@ $("#pasteBtn").onclick = async () => {
 
 $("#list").onclick = async (ev) => {
   const btn = ev.target.closest("button[data-act]");
-  if (!btn) return;
-  const id = btn.closest(".card").dataset.id;
+  const card = ev.target.closest(".card");
+  if (!btn) {
+    // tapping the card itself (not a link / the deals list) opens the shop list
+    if (card && !ev.target.closest("a, details")) {
+      const cw = config.watches.find((x) => x.id === card.dataset.id);
+      if (cw && !cw.paused && (state.watches || {})[cw.id]) openShops(cw);
+    }
+    return;
+  }
+  const id = card.dataset.id;
   const w = config.watches.find((x) => x.id === id);
   if (!w) return;
   const act = btn.dataset.act;
+  if (act === "shops") return openShops(w);
   if (act === "edit") return openSheet(w);
   if (act === "delete" && btn.dataset.sure !== "1") {
     btn.dataset.sure = "1";
@@ -510,4 +571,4 @@ if (DEMO) { ls.token = "demo"; ls.repo = "demo/demo"; }
 if (!DEMO && localStorage.getItem("pw_repo") === "demo/demo") { ls.token = ""; localStorage.removeItem("pw_repo"); }
 $("#repoInput").value = ls.repo;
 if (ls.token && ls.repo) { show("main"); refresh(); } else { show("setup"); }
-setInterval(() => { if (!document.hidden && ls.token && $("#sheet").hidden) refresh(true); }, 5 * 60 * 1000);
+setInterval(() => { if (!document.hidden && ls.token && $("#sheet").hidden && $("#shopsSheet").hidden) refresh(true); }, 5 * 60 * 1000);
