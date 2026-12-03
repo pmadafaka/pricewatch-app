@@ -4,7 +4,7 @@
 
 const DEFAULT_REPO = "pmadafaka/pricewatch";
 const WORKFLOW = "watch.yml";
-const STORE_NAMES = { bestbuy: "Best Buy", walmart: "Walmart", rfd: "RedFlagDeals", amazon: "Amazon.ca", google: "Google Shopping", reverb: "Reverb", web: "A link oldala", link: "Link" };
+const STORE_NAMES = { bestbuy: "Best Buy", walmart: "Walmart", rfd: "RedFlagDeals", amazon: "Amazon.ca", google: "Google Shopping", reverb: "Reverb", web: "A link oldala", shopify: "A link boltja", link: "Link" };
 const DEMO = new URLSearchParams(location.search).has("demo");
 
 const $ = (s) => document.querySelector(s);
@@ -194,7 +194,7 @@ function cardHtml(w) {
   const s = (state.watches || {})[w.id];
   const linkStores = (w.stores || ["bestbuy", "amazon", "google", "reverb", "rfd"]).filter((x) => x !== "walmart").map((x) => STORE_NAMES[x]).join(", ");
   const chips = w.mode === "link"
-    ? ["🔗 " + (STORE_NAMES[storeOf(w.url)] || hostOf(w.url)), linkStores, ...(w.shops || []).map((x) => "★ " + x)]
+    ? ["🔗 " + (STORE_NAMES[storeOf(w.url)] || hostOf(w.url)), linkStores || "csak ez a bolt", ...(w.shops || []).map((x) => "★ " + x)]
     : [w.size, CONN[w.connectivity], MAT[w.material], w.color,
        condsOf(w).map((c) => COND_LABEL[c]).join(" + "),
        (w.stores || []).filter((x) => x !== "walmart").map((x) => STORE_NAMES[x]).join(", "),
@@ -326,7 +326,6 @@ function readSheet() {
   const stores = [...document.querySelectorAll("#storeChecks input:checked")].map((c) => c.value);
   const conditions = [...document.querySelectorAll("#condChecks input:checked")].map((c) => c.value);
   if (mode === "link") {
-    if (!stores.length) throw new Error("Válassz legalább egy boltot.");
     if (!conditions.length) throw new Error("Válassz legalább egy állapotot (Új, Open Box, Felújított).");
     return { ...base, url: F("url").value.trim(), stores, conditions };
   }
