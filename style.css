@@ -165,3 +165,5 @@ details.deals h3 { font-size: 14px; margin: 12px 0 0; color: var(--muted); text-
 .cat a + .chip, .best-from .chip { margin-left: 6px; }
 .cat-r { text-align: right; }
 .cat-r .chip { display: inline-block; margin: 3px 0 0 6px; }
+.cats.layouts { margin-top: 6px; }
+.cat-r em { margin-left: 4px; }

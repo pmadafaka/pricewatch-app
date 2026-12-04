@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=20261203c">
+<link rel="stylesheet" href="style.css?v=20261203d">
 </head>
 <body>
 <main id="app">
@@ -116,6 +116,13 @@
         </div>
       </fieldset>
       <fieldset class="field">
+        <span>Billentyűzet-kiosztás <em>– csak billentyűzetnél számít, külön kategóriában mutatja</em></span>
+        <div class="checks" id="layoutChecks">
+          <label><input type="checkbox" value="en" checked> Angol</label>
+          <label><input type="checkbox" value="fr" checked> Francia <em>(kanadai francia / CSA)</em></label>
+        </div>
+      </fieldset>
+      <fieldset class="field">
         <span>Boltok</span>
         <div class="checks" id="storeChecks">
           <label><input type="checkbox" value="bestbuy" checked> Best Buy</label>
@@ -163,6 +170,6 @@
 
   <div id="toast" class="toast" hidden></div>
 </main>
-<script src="app.js?v=20261203c"></script>
+<script src="app.js?v=20261203d"></script>
 </body>
 </html>
