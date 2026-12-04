@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=20261203d">
+<link rel="stylesheet" href="style.css?v=20261203e">
 </head>
 <body>
 <main id="app">
@@ -123,6 +123,13 @@
         </div>
       </fieldset>
       <fieldset class="field">
+        <span>Numerikus billentyűzet <em>– csak billentyűzetnél számít, külön kategóriában mutatja</em></span>
+        <div class="checks" id="keypadChecks">
+          <label><input type="checkbox" value="without" checked> Numerikus nélkül</label>
+          <label><input type="checkbox" value="with" checked> Numerikus <em>(számbillentyűkkel)</em></label>
+        </div>
+      </fieldset>
+      <fieldset class="field">
         <span>Boltok</span>
         <div class="checks" id="storeChecks">
           <label><input type="checkbox" value="bestbuy" checked> Best Buy</label>
@@ -170,6 +177,6 @@
 
   <div id="toast" class="toast" hidden></div>
 </main>
-<script src="app.js?v=20261203d"></script>
+<script src="app.js?v=20261203e"></script>
 </body>
 </html>

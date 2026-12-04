@@ -169,6 +169,12 @@ const COND_LABEL = { new: "Új", openbox: "Open Box", refurb: "Felújított/hasz
 const COND_ORDER = ["new", "openbox", "refurb"];
 const LAYOUT_LABEL = { en: "Angol kiosztás", fr: "Francia kiosztás" };
 const LAYOUT_ORDER = ["en", "fr"];
+const KEYPAD_LABEL = { without: "Numerikus nélkül", with: "Numerikus" };
+const KEYPAD_ORDER = ["without", "with"];
+function keypadsOf(w) {
+  const k = (w.keypads || []).filter((x) => KEYPAD_ORDER.includes(x));
+  return k.length ? k : w.keypad === false ? ["without"] : KEYPAD_ORDER;
+}
 function layoutsOf(w) { return (w.layouts && w.layouts.length ? w.layouts : LAYOUT_ORDER).filter((x) => LAYOUT_ORDER.includes(x)); }
 function condsOf(w) {
   if (w.conditions && w.conditions.length) return w.conditions;
@@ -200,10 +206,12 @@ function cardHtml(w) {
   const linkStores = (w.stores || ["bestbuy", "amazon", "google", "reverb", "rfd"]).filter((x) => x !== "walmart").map((x) => STORE_NAMES[x]).join(", ");
   const chips = w.mode === "link"
     ? ["🔗 " + (STORE_NAMES[storeOf(w.url)] || hostOf(w.url)), linkStores || "csak ez a bolt",
-       ...(layoutsOf(w).length === 1 ? ["⌨︎ csak " + LAYOUT_LABEL[layoutsOf(w)[0]].toLowerCase()] : []), ...(w.shops || []).map((x) => "★ " + x)]
+       ...(layoutsOf(w).length === 1 ? ["⌨︎ csak " + LAYOUT_LABEL[layoutsOf(w)[0]].toLowerCase()] : []),
+       ...(keypadsOf(w).length === 1 ? ["⌨︎ csak " + KEYPAD_LABEL[keypadsOf(w)[0]].toLowerCase()] : []), ...(w.shops || []).map((x) => "★ " + x)]
     : [w.size, CONN[w.connectivity], MAT[w.material], w.color,
        condsOf(w).map((c) => COND_LABEL[c]).join(" + "),
        layoutsOf(w).length === 1 ? "⌨︎ csak " + LAYOUT_LABEL[layoutsOf(w)[0]].toLowerCase() : null,
+       keypadsOf(w).length === 1 ? "⌨︎ csak " + KEYPAD_LABEL[keypadsOf(w)[0]].toLowerCase() : null,
        (w.stores || []).filter((x) => x !== "walmart").map((x) => STORE_NAMES[x]).join(", "),
        ...(w.shops || []).map((x) => "★ " + x)].filter(Boolean);
 
@@ -232,13 +240,13 @@ function cardHtml(w) {
         ? `<span class="cat-r"><a href="${esc(o.url)}" target="_blank" rel="noopener"><b>${money(o.price)}</b> · ${esc(o.seller || STORE_NAMES[o.store])} ↗</a>${varTag(o)}</span>`
         : `<em>nincs most</em>`}</div>`;
     }).join("")}</div>`;
-    const bbl = s.best_by_layout || {};
-    const layoutRows = Object.keys(bbl).length ? `<div class="cats layouts">${layoutsOf(w).map((x) => {
-      const o = bbl[x];
-      return `<div class="cat"><span>⌨︎ ${LAYOUT_LABEL[x]}</span>${o
+    const kindRows = (by, keys, labels) => Object.keys(by || {}).length ? `<div class="cats layouts">${keys.map((x) => {
+      const o = by[x];
+      return `<div class="cat"><span>⌨︎ ${labels[x]}</span>${o
         ? `<span class="cat-r"><a href="${esc(o.url)}" target="_blank" rel="noopener"><b>${money(o.price)}</b> · ${esc(o.seller || STORE_NAMES[o.store])} ↗</a> <em>${COND_LABEL[o.cond || "new"]}</em></span>`
         : `<em>nincs most</em>`}</div>`;
     }).join("")}</div>` : "";
+    const layoutRows = kindRows(s.best_by_layout, layoutsOf(w), LAYOUT_LABEL) + kindRows(s.best_by_keypad, keypadsOf(w), KEYPAD_LABEL);
     const groups = COND_ORDER.map((c) => [c, deals.filter((d) => (d.cond || "new") === c)]).filter(([, l]) => l.length);
     const dealList = deals.length
       ? `<details class="deals"><summary>Akciók megnézése</summary>${groups.map(([c, l]) => `
@@ -320,6 +328,8 @@ function openSheet(w) {
   document.querySelectorAll("#storeChecks input").forEach((c) => (c.checked = (v.stores || (v.mode === "link" ? ["bestbuy", "amazon", "google", "reverb", "rfd"] : [])).includes(c.value)));
   const lays = layoutsOf(v);
   document.querySelectorAll("#layoutChecks input").forEach((c) => (c.checked = lays.includes(c.value)));
+  const kps = keypadsOf(v);
+  document.querySelectorAll("#keypadChecks input").forEach((c) => (c.checked = kps.includes(c.value)));
   const conds = condsOf(v);
   document.querySelectorAll("#condChecks input").forEach((c) => (c.checked = conds.includes(c.value)));
   $("#sheet").hidden = false;
@@ -335,7 +345,9 @@ function readSheet() {
     paused: false,
     shops: F("shops").value.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 5),
     layouts: [...document.querySelectorAll("#layoutChecks input:checked")].map((c) => c.value),
+    keypads: [...document.querySelectorAll("#keypadChecks input:checked")].map((c) => c.value),
   };
+  if (!base.keypads.length) throw new Error("Válassz legalább egyet: Numerikus nélkül vagy Numerikus.");
   if (!base.layouts.length) throw new Error("Válassz legalább egy billentyűzet-kiosztást (Angol vagy Francia).");
   if (base.maxPrice !== null && !(base.maxPrice > 0)) throw new Error("A célár legyen pozitív szám, vagy hagyd üresen.");
   if (mode === "link") {
