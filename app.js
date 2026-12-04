@@ -190,6 +190,8 @@ function render() {
   }).join("");
 }
 
+const varTag = (o) => (o && o.variant ? ` <span class="chip var">⌨︎ ${esc(o.variant)}</span>` : "");
+
 function cardHtml(w) {
   const s = (state.watches || {})[w.id];
   const linkStores = (w.stores || ["bestbuy", "amazon", "google", "reverb", "rfd"]).filter((x) => x !== "walmart").map((x) => STORE_NAMES[x]).join(", ");
@@ -213,7 +215,7 @@ function cardHtml(w) {
     const deals = s.deals || [];
     const priceHtml = best
       ? `<div class="price">${money(best.price)}${best.regular && best.regular > best.price + 0.01 ? `<small>${money(best.regular)}</small>` : ""}</div>
-         <div class="best-from">legolcsóbb most: <a href="${esc(best.url)}" target="_blank" rel="noopener">${esc(best.seller || STORE_NAMES[best.store])} ↗</a></div>`
+         <div class="best-from">legolcsóbb most: <a href="${esc(best.url)}" target="_blank" rel="noopener">${esc(best.seller || STORE_NAMES[best.store])} ↗</a>${varTag(best)}</div>`
       : `<div class="price">–</div><div class="best-from">${s.matches ? "csak akciós hirdetés, ár nélkül" : "nincs egyező termék"}</div>`;
     const badge = deals.length
       ? `<span class="badge good">🎉 ${deals.length} akció most${deals.length >= 30 ? "+" : ""}</span>`
@@ -222,14 +224,14 @@ function cardHtml(w) {
     const catRows = `<div class="cats">${condsOf(w).map((c) => {
       const o = bbc[c];
       return `<div class="cat"><span>${COND_LABEL[c]}</span>${o
-        ? `<a href="${esc(o.url)}" target="_blank" rel="noopener"><b>${money(o.price)}</b> · ${esc(o.seller || STORE_NAMES[o.store])} ↗</a>`
+        ? `<span class="cat-r"><a href="${esc(o.url)}" target="_blank" rel="noopener"><b>${money(o.price)}</b> · ${esc(o.seller || STORE_NAMES[o.store])} ↗</a>${varTag(o)}</span>`
         : `<em>nincs most</em>`}</div>`;
     }).join("")}</div>`;
     const groups = COND_ORDER.map((c) => [c, deals.filter((d) => (d.cond || "new") === c)]).filter(([, l]) => l.length);
     const dealList = deals.length
       ? `<details class="deals"><summary>Akciók megnézése</summary>${groups.map(([c, l]) => `
           <h3>${COND_LABEL[c]} (${l.length})</h3><ul>${l.map((d) => `
-          <li><b>${d.price == null ? "ár a linken" : money(d.price)}</b> · ${esc(d.seller || STORE_NAMES[d.store])}${d.match === "maybe" ? " · <em>lehetséges</em>" : ""}<br>
+          <li><b>${d.price == null ? "ár a linken" : money(d.price)}</b> · ${esc(d.seller || STORE_NAMES[d.store])}${d.match === "maybe" ? " · <em>lehetséges</em>" : ""}${varTag(d)}<br>
           <a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.title)}</a></li>`).join("")}</ul>`).join("")}</details>`
       : "";
     const errs = Object.entries(s.errors || {}).map(([k, v]) => `⚠️ ${esc(STORE_NAMES[k] || k)}: ${esc(v)}`).join("<br>");
@@ -400,7 +402,7 @@ function openShops(w) {
       <ul>${g.list.map((o) => `
         <li>
           <div class="shop-price"><b>${o.price == null ? "ár a linken" : money(o.price)}</b>${o.regular && o.price != null && o.regular > o.price + 0.01 ? ` <small>${money(o.regular)}</small>` : ""}
-            <span class="chip">${COND_LABEL[o.cond || "new"]}</span>${dealKeys.has(offerKey(o)) ? ` <span class="chip good">🎉 akció</span>` : ""}${o.match === "maybe" ? ` <span class="chip">lehetséges</span>` : ""}</div>
+            <span class="chip">${COND_LABEL[o.cond || "new"]}</span>${varTag(o)}${dealKeys.has(offerKey(o)) ? ` <span class="chip good">🎉 akció</span>` : ""}${o.match === "maybe" ? ` <span class="chip">lehetséges</span>` : ""}</div>
           <a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.title || "Megnyitás")} ↗</a>
         </li>`).join("")}</ul>
     </section>`).join("");

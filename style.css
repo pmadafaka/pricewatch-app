@@ -161,3 +161,7 @@ details.deals h3 { font-size: 14px; margin: 12px 0 0; color: var(--muted); text-
 .shop a { color: var(--ink); text-decoration: none; opacity: .85; }
 .shop.none li { color: var(--muted); }
 .chip.good { background: var(--good-bg); color: var(--good); }
+.chip.var { background: var(--warn-bg); color: var(--warn); font-weight: 600; }
+.cat a + .chip, .best-from .chip { margin-left: 6px; }
+.cat-r { text-align: right; }
+.cat-r .chip { display: inline-block; margin: 3px 0 0 6px; }
