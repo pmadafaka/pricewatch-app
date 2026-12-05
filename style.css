@@ -167,3 +167,7 @@ details.deals h3 { font-size: 14px; margin: 12px 0 0; color: var(--muted); text-
 .cat-r .chip { display: inline-block; margin: 3px 0 0 6px; }
 .cats.layouts { margin-top: 6px; }
 .cat-r em { margin-left: 4px; }
+
+.split-opt { display: flex; gap: .5em; align-items: flex-start; margin-top: .6em; font-size: .95em; }
+.split-opt em { opacity: .7; font-style: normal; }
+.cond-tag { font-weight: 500; opacity: .75; }
